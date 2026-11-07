@@ -4,6 +4,7 @@ engine/__init__.py
 
 import pygame
 from typing import Callable, Generator, TypeVar
+import pickle
 
 # engine.draw公開
 from . import draw  # pyright: ignore[reportUnusedImport]
@@ -52,7 +53,13 @@ def run[S, M](
         step = 0
         state = initialize()
 
+        replay = []
+        recording = False  # ← 追加
+
         while True:
+            if recording:
+                replay.append(state)  # ← 追加
+
             # 規定の時間が経過するまで描画ループ
             simstart = pygame.time.get_ticks()
             act = decide(state)
@@ -71,9 +78,20 @@ def run[S, M](
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         return
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
+                        if recording:
+                            # 記録終了 → 保存
+                            with open("replay.pkl", "wb") as f:
+                                pickle.dump(replay, f)
+                            recording = False
+                        else:
+                            # 記録開始
+                            replay = [state]
+                            recording = True
 
                 # 描画
                 screen.fill(BLACK)
+                draw.text("RECORDING", "#ff4a86", (400, 10))
                 render(state)
                 pygame.display.flip()
 

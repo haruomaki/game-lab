@@ -1,8 +1,65 @@
 # game-lab
 
-## 実行
+A small place to make games with Python and pygame.
+It has a Snake game. You can play it yourself, or let an AI play it.
+
+## What you need
+
+- Python 3.12 or newer
+- These packages:
 
 ```powershell
-python -m examples.simple
-python -m snake_game.main
+pip install pygame gymnasium numpy stable-baselines3[extra]
 ```
+
+`gymnasium` and `stable-baselines3` are only needed for the AI.
+
+## Play Snake
+
+Run these commands from the `game-lab` folder.
+
+```powershell
+python -m snake_game.play          # you play
+python -m snake_game.play random   # random moves
+python -m snake_game.play ai       # the AI plays
+```
+
+The `ai` mode needs a trained model at `models/PPO_1/model.zip`.
+
+### Keys
+
+| Key        | What it does                                |
+| ---------- | ------------------------------------------- |
+| Arrow keys | Move the snake                              |
+| R          | Start again                                 |
+| Q          | Quit                                        |
+| F9         | Start / stop recording (saves `replay.pkl`) |
+
+## Train the AI
+
+```powershell
+python -m snake_game.train
+```
+
+- The model is saved to `models/PPO_1/model.zip`.
+- If this file already exists, training continues from it.
+- Training takes a long time. You can stop it and start again later.
+
+To watch the training charts:
+
+```powershell
+tensorboard --logdir models
+```
+
+## Folders
+
+| Folder        | What is inside                              |
+| ------------- | ------------------------------------------- |
+| `engine/`     | Simple game engine (game loop, drawing)     |
+| `snake_game/` | Snake game, AI environment, and training    |
+| `examples/`   | Small example                               |
+| `models/`     | Trained AI models (not saved in git)        |
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md).
