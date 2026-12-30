@@ -29,9 +29,15 @@ def initialize() -> State:
     return State(1, [Vec2(0, 0)], Vec2(3, 3))
 
 
+def next_direction(state: State, action: Action) -> int:
+    """実際に進む方向を返す。無入力と真後ろへの入力は無視して直進する。"""
+    if action is None or action == BACK[state.direction]:
+        return state.direction
+    return action
+
+
 def simulate(state: State, action: Action) -> bool:
-    if action is not None and action != BACK[state.direction]:
-        state.direction = action
+    state.direction = next_direction(state, action)
     new_head = state.body[0] + DIRECTIONS[state.direction]
 
     # ゲームオーバー判定

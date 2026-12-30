@@ -20,6 +20,8 @@ Run these commands from the `game-lab` folder.
 
 ```powershell
 python -m snake_game.play          # you play
+python -m snake_game.play --step   # you play, one move per key press
+python -m snake_game.play --record # you play, and every game is saved
 python -m snake_game.play random   # random moves
 python -m snake_game.play ai       # the AI plays
 ```
@@ -28,12 +30,20 @@ The `ai` mode needs a trained model at `models/PPO_1/model.zip`.
 
 ### Keys
 
-| Key        | What it does                                |
-| ---------- | ------------------------------------------- |
-| Arrow keys | Move the snake                              |
-| R          | Start again                                 |
-| Q          | Quit                                        |
-| F9         | Start / stop recording (saves `replay.pkl`) |
+| Key        | What it does   |
+| ---------- | -------------- |
+| Arrow keys | Move the snake |
+| R          | Start again    |
+| Q          | Quit           |
+
+### Record your games
+
+With `--record`, each game is saved to its own file in `demos/`.
+You can use it together with `--step`.
+
+- The file name has the date, time and snake length, like `20261230-120612_len43.json`.
+- `R` throws away the current game. It is not saved.
+- `Q` saves the current game and quits.
 
 ## Train the AI
 
@@ -59,6 +69,7 @@ tensorboard --logdir models
 | `snake_game/` | Snake game, AI environment, and training    |
 | `examples/`   | Small example                               |
 | `models/`     | Trained AI models (not saved in git)        |
+| `demos/`      | Games you recorded with `--record`          |
 
 ## License
 

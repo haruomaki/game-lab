@@ -2,12 +2,13 @@
 snake_game/play.py
 """
 
-import sys
+import argparse
 import engine
 import snake_game.game as game
 import pygame
 from pygame import Vector2 as Vec2
 from engine.easing import ease_out
+from snake_game.record import DemoRecorder
 import copy
 import random
 
@@ -47,6 +48,7 @@ def draw_grid():
 prev: game.State | None = None
 curr: game.State | None = None
 current_step: int = 0
+recorder: DemoRecorder | None = None  # --record のときだけ入る
 
 
 def render(state: game.State):
@@ -81,6 +83,9 @@ def render(state: game.State):
     # 蛇の長さを表示
     engine.draw.text(f"Length: {len(curr.body)}", TEXT_COLOR, (10, 10))
 
+    if recorder is not None:
+        engine.draw.text("RECORDING", "#ff4a86", (400, 10))
+
 
 # キーボード操作によって行動を決定する関数
 def decide(_: game.State):
@@ -98,6 +103,26 @@ def decide(_: game.State):
         yield
 
     return action
+
+
+# ターン制。矢印キーが押されるまで待ち、1回押すごとに1マス進む
+KEY_TO_ACTION = {
+    pygame.K_UP: 0,
+    pygame.K_DOWN: 1,
+    pygame.K_LEFT: 2,
+    pygame.K_RIGHT: 3,
+}
+
+
+def decide_step(state: game.State):
+    while True:
+        for event in engine.events:
+            if event.type == pygame.KEYDOWN and event.key in KEY_TO_ACTION:
+                action = KEY_TO_ACTION[event.key]
+                # 真後ろへの入力は直進扱いになってしまうので、押し間違いとして無視
+                if action != game.BACK[state.direction]:
+                    return action
+        yield
 
 
 # ランダムに行動を決定する関数
@@ -161,10 +186,25 @@ def make_decide_ai(model_path: str):
 
 # コマンドライン引数で「human」「random」「ai」を選べる。
 if __name__ == "__main__":
-    args = sys.argv
-    MODE = args[1] if len(args) > 1 else "human"
+    parser = argparse.ArgumentParser(prog="python -m snake_game.play")
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        type=str.lower,
+        default="human",
+        choices=["human", "random", "ai"],
+    )
+    parser.add_argument(
+        "--step", action="store_true", help="ターン制。矢印キーを押すたびに1マス進む"
+    )
+    parser.add_argument(
+        "--record", action="store_true", help="全プレイを demos/ に保存する"
+    )
+    args = parser.parse_args()
+    if args.mode != "human" and (args.step or args.record):
+        parser.error("--step と --record は、人間が遊ぶときだけ使えます")
 
-    match MODE.lower():
+    match args.mode:
         case "random":
             decider = decide_random
         case "ai":
@@ -173,6 +213,12 @@ if __name__ == "__main__":
             decider = make_decide_ai("./models/PPO_1/model.zip")
         case _:
             decider = decide
+            if args.step:
+                dt = 0.12  # 移動アニメーションの長さ
+                decider = decide_step
+
+    if args.record:
+        recorder = DemoRecorder("demos")
 
     engine.run(
         game.simulate,
@@ -181,4 +227,5 @@ if __name__ == "__main__":
         game.initialize,
         window_title="イモムシゲーム",
         window_size=(560, 420),
+        recorder=recorder,
     )

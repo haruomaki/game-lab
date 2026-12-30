@@ -3,11 +3,26 @@ engine/__init__.py
 """
 
 import pygame
-from typing import Callable, Generator, TypeVar
-import pickle
+from typing import Callable, Generator, Literal, Protocol, TypeVar
 
 # engine.draw公開
 from . import draw  # pyright: ignore[reportUnusedImport]
+
+
+# 1プレイの終わり方。over=ゲーム終了, reset=Rキー, quit=プログラム終了
+EndReason = Literal["over", "reset", "quit"]
+
+
+class Recorder[S, M](Protocol):
+    """プレイの記録係。何をどう保存するかはゲーム側で実装する。"""
+
+    def step(self, state: S, msg: M) -> None:
+        """simulateの直前に毎回呼ばれる。stateはこの後書き換わるので、残すならコピーすること。"""
+        ...
+
+    def end(self, reason: EndReason) -> None:
+        """1プレイが終わるたびに呼ばれる。"""
+        ...
 
 
 def run[S, M](
@@ -17,6 +32,7 @@ def run[S, M](
     initialize: Callable[[], S],
     window_title: str = "Pygame サンプル",
     window_size: tuple[int, int] = (800, 600),
+    recorder: Recorder[S, M] | None = None,
 ) -> None:
     pygame.init()  # Pygameの初期化
     try:  # 必ずpygame.quit()が呼ばれるようにtryで囲む
@@ -25,7 +41,7 @@ def run[S, M](
         ## グローバル変数の宣言 ##
         ##########################
 
-        global screen, elapsed, fps, font
+        global screen, elapsed, fps, font, events
 
         ################
         ## 初期化処理 ##
@@ -53,13 +69,7 @@ def run[S, M](
         step = 0
         state = initialize()
 
-        replay = []
-        recording = False  # ← 追加
-
         while True:
-            if recording:
-                replay.append(state)  # ← 追加
-
             # 規定の時間が経過するまで描画ループ
             simstart = pygame.time.get_ticks()
             act = decide(state)
@@ -71,27 +81,24 @@ def run[S, M](
                 elapsed = (now - simstart) / 1000  # ミリ秒を秒に直す
 
                 # イベント処理・終了判定
-                if pygame.key.get_pressed()[pygame.K_q]:  # Qキーで終了
-                    return
-                if pygame.key.get_pressed()[pygame.K_r]:  # Rキーで状態リセット
-                    reset_flag = True
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
+                # このフレームのイベント一覧。decideから engine.events で参照できる
+                events = pygame.event.get()
+                for event in events:
+                    pressed = event.key if event.type == pygame.KEYDOWN else None
+                    if event.type == pygame.QUIT or pressed == pygame.K_q:  # Qキーで終了
+                        if recorder is not None:
+                            recorder.end("quit")
                         return
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
-                        if recording:
-                            # 記録終了 → 保存
-                            with open("replay.pkl", "wb") as f:
-                                pickle.dump(replay, f)
-                            recording = False
-                        else:
-                            # 記録開始
-                            replay = [state]
-                            recording = True
+                    if pressed == pygame.K_r:  # Rキーで状態リセット
+                        reset_flag = True
+
+                # decideの入力待ちを打ち切って、すぐリセットする
+                if reset_flag:
+                    act.close()
+                    break
 
                 # 描画
                 screen.fill(BLACK)
-                draw.text("RECORDING", "#ff4a86", (400, 10))
                 render(state)
                 pygame.display.flip()
 
@@ -107,14 +114,20 @@ def run[S, M](
 
             # ポーリング中にRキーが押されていたら、状態を進めるのではなく初期状態にする。
             if reset_flag:
+                if recorder is not None:
+                    recorder.end("reset")
                 state = initialize()
                 step += 1
                 continue
 
             # 時間が来たらゲーム世界を進める
+            if recorder is not None:
+                recorder.step(state, msg)
             simulation_running = simulate(state, msg)
             step += 1
             if not simulation_running:
+                if recorder is not None:
+                    recorder.end("over")
                 state = initialize()
 
     finally:
