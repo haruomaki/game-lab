@@ -11,6 +11,7 @@ from engine.easing import ease_out
 from snake_game.record import DemoRecorder
 import copy
 import random
+from typing import Callable
 
 # 色の定義
 BACKGROUND = "#0F380F"  # 深い緑
@@ -64,6 +65,14 @@ def render(state: game.State):
     assert prev is not None
     assert curr is not None
 
+    draw_state(prev, curr, ease_out(dt, POWER))
+
+    if recorder is not None:
+        engine.draw.text("RECORDING", "#ff4a86", (400, 10))
+
+
+def draw_state(prev: game.State, curr: game.State, easing: Callable[[float], float]):
+    """盤面を描画。prevからcurrへの移動をアニメーションさせる"""
     draw_grid()
 
     # リンゴを描画
@@ -71,20 +80,18 @@ def render(state: game.State):
         engine.draw.circle(FOOD_COLOR, curr.apple * game.GRID_SIZE, game.GRID_SIZE / 3)
 
     # 円を描画。頭を最前面に描画するために逆順に
-    if len(prev.body) != len(curr.body):
-        prev.body = [prev.body[0]] + prev.body
+    prev_body = prev.body
+    if len(prev_body) != len(curr.body):
+        prev_body = [prev_body[0]] + prev_body
     for i in range(len(curr.body) - 1, -1, -1):
-        pr = prev.body[i]
+        pr = prev_body[i]
         cr = curr.body[i]
-        pos = engine.lerp(pr * game.GRID_SIZE, cr * game.GRID_SIZE, ease_out(dt, POWER))
+        pos = engine.lerp(pr * game.GRID_SIZE, cr * game.GRID_SIZE, easing)
         color = SNAKE_HEAD if i == 0 else SNAKE_BODY
         engine.draw.circle(color, pos, game.GRID_SIZE / 2)
 
     # 蛇の長さを表示
     engine.draw.text(f"Length: {len(curr.body)}", TEXT_COLOR, (10, 10))
-
-    if recorder is not None:
-        engine.draw.text("RECORDING", "#ff4a86", (400, 10))
 
 
 # キーボード操作によって行動を決定する関数
@@ -134,12 +141,11 @@ def decide_random(_: game.State):
 
 
 # サンプリング用の関数。TODO: engineの一部にする？
-import numpy as np
-import torch
-
-
 def sample_with_top_k(distribution, top_k: int = 2, temperature: float = 1.0) -> int:
     """Logits（未正規化の確率）からTop-kおよびTemperatureを適用して行動を選択する"""
+    import numpy as np
+    import torch
+
     logits = distribution.distribution.logits.clone()
 
     # 1. Top-k 以外の選択肢をマスク（-inf に設定）
@@ -160,6 +166,7 @@ def sample_with_top_k(distribution, top_k: int = 2, temperature: float = 1.0) ->
 
 # ★ AI は「ファクトリ関数」に。呼ばれた時だけ重い import とロードが走る
 def make_decide_ai(model_path: str):
+    import torch
     from stable_baselines3 import PPO
     from snake_game.gym_env import SnakeEnv
 

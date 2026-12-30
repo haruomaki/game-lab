@@ -45,6 +45,22 @@ You can use it together with `--step`.
 - `R` throws away the current game. It is not saved.
 - `Q` saves the current game and quits.
 
+### Watch a recorded game
+
+```powershell
+python -m snake_game.replay                      # the newest game
+python -m snake_game.replay demos/xxxx_len43.json  # a game you choose
+```
+
+| Key                | What it does                                |
+| ------------------ | ------------------------------------------- |
+| Space              | Pause / play (at the end: play again)       |
+| Left / Right       | Go back / forward one move                  |
+| Shift + Left/Right | Go back / forward ten moves                 |
+| Up / Down          | Faster / slower                             |
+| R                  | Back to the start                           |
+| Q                  | Quit                                        |
+
 ## Train the AI
 
 ```powershell

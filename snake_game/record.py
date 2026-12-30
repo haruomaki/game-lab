@@ -1,7 +1,7 @@
 """
 snake_game/record.py
 
-お手本プレイの記録。1プレイを1つのJSONファイルに保存する。
+お手本プレイの記録と読み込み。1プレイを1つのJSONファイルに保存する。
 
 {
   "grid": [幅, 高さ],
@@ -17,11 +17,37 @@ snake_game/record.py
 """
 
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from pygame import Vector2 as Vec2
+
 import snake_game.game as game
 from engine import EndReason
+
+
+@dataclass
+class Demo:
+    states: list[game.State]  # 各手の直前の盤面
+    actions: list[int]  # そのとき進んだ向き。statesと同じ長さ
+    end: str  # "dead" | "cleared" | "quit"
+    length: int
+
+
+def load_demo(path: str | Path) -> Demo:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data["grid"] != [game.GRID_WIDTH, game.GRID_HEIGHT]:
+        raise ValueError(f"盤面の大きさが今のゲームと違います: {data['grid']}")
+    return Demo(
+        states=[
+            game.State(s["direction"], [Vec2(b) for b in s["body"]], Vec2(s["apple"]))
+            for s in data["steps"]
+        ],
+        actions=[s["action"] for s in data["steps"]],
+        end=data["end"],
+        length=data["length"],
+    )
 
 
 class DemoRecorder:
