@@ -1,48 +1,52 @@
 """
 snake_game/train.py
+
+models/<名前>/model.zip を強化学習する。あれば続きから、なければゼロから始める。
 """
 
-import os
-from stable_baselines3 import PPO
-from stable_baselines3.common.env_util import make_vec_env
-from snake_game.gym_env import SnakeEnv
+import argparse
+from pathlib import Path
 
-MODEL_PATH = "./models/PPO_1/model.zip"
-LOG_DIR = "./models/"  # ログの保存先フォルダを指定
-TOTAL_TIMESTEPS = 30000000  # 学習ステップ数
+from stable_baselines3 import PPO
+from stable_baselines3.common.logger import configure
+
+from snake_game.network import POLICY_KWARGS, BoardCNN, make_env, make_model, pick_device
+
+TOTAL_TIMESTEPS = 30_000_000  # 学習ステップ数
 
 if __name__ == "__main__":
-    # CPUスレッド数の環境で並列化
-    env = make_vec_env(
-        SnakeEnv,
-        n_envs=16,
-        monitor_kwargs={"info_keywords": ("length",)},
+    parser = argparse.ArgumentParser(prog="python -m snake_game.train")
+    parser.add_argument("name", nargs="?", default="PPO_1", help="モデルの名前")
+    parser.add_argument(
+        "--arch",
+        choices=list(POLICY_KWARGS),
+        default="mlp",
+        help="ゼロから始めるときのネットワークの形",
     )
+    parser.add_argument("--steps", type=int, default=TOTAL_TIMESTEPS, help="学習ステップ数")
+    args = parser.parse_args()
 
-    if os.path.exists(MODEL_PATH):
-        print(f'"{MODEL_PATH}" が見つかりました。追加学習を開始します！')
-        model = PPO.load(MODEL_PATH, env=env, device="cpu", tensorboard_log=LOG_DIR)
-        # 続きから追加学習（ログのステップ数を維持）
-        model.learn(total_timesteps=TOTAL_TIMESTEPS, reset_num_timesteps=False)
+    folder = Path("models") / args.name
+    model_path = folder / "model.zip"
+    env = make_env()
+
+    if model_path.exists():
+        print(f'"{model_path}" が見つかりました。続きから学習します')
+        model = PPO.load(model_path, env=env, device="cpu")
+        if isinstance(model.policy.pi_features_extractor, BoardCNN) and pick_device("cnn") != "cpu":
+            model = PPO.load(model_path, env=env, device=pick_device("cnn"))
     else:
-        print(f'"{MODEL_PATH}" が見つかりません。ゼロから新規学習を開始します！')
-        model = PPO(
-            "MlpPolicy",  # 全結合NNの方策
-            env,  # 学習環境
-            device="cpu",  # CPUで計算
-            verbose=1,  # 進捗表示
-            learning_rate=0.0003,  # 学習率
-            ent_coef=0.02,  # 探索を促す
-            gamma=0.995,  # 割引率
-            clip_range=0.2,  # 学習が後半停滞しないよう、ある程度大きく
-            n_steps=512,  # 更新前に集めるステップ数
-            batch_size=64,  # ミニバッチサイズ
-            n_epochs=4,  # データを繰り返す回数
-            policy_kwargs=dict(net_arch=[256, 256]),  # NNの形状
-            tensorboard_log=LOG_DIR,
-        )
-        model.learn(total_timesteps=TOTAL_TIMESTEPS, progress_bar=True)
+        print(f'"{model_path}" が見つかりません。ゼロから学習します')
+        model = make_model(args.arch, env)
 
-    # 学習完了後に保存
-    model.save(MODEL_PATH)
-    print("モデルの保存が完了しました！")
+    # 学習の記録をモデルと同じフォルダに残す
+    folder.mkdir(parents=True, exist_ok=True)
+    model.set_logger(configure(str(folder), ["stdout", "tensorboard"]))
+
+    try:
+        model.learn(args.steps, reset_num_timesteps=False)
+    except KeyboardInterrupt:
+        print("中断しました。ここまでの結果を保存します")
+
+    model.save(model_path)
+    print(f"保存しました: {model_path}")

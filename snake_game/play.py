@@ -202,6 +202,9 @@ if __name__ == "__main__":
         choices=["human", "random", "ai"],
     )
     parser.add_argument(
+        "name", nargs="?", default="PPO_1", help="aiのとき、遊ばせるモデルの名前"
+    )
+    parser.add_argument(
         "--step", action="store_true", help="ターン制。矢印キーを押すたびに1マス進む"
     )
     parser.add_argument(
@@ -217,7 +220,7 @@ if __name__ == "__main__":
         case "ai":
             dt = 0.1
             POWER = 1  # なめらかにアニメーション
-            decider = make_decide_ai("./models/PPO_1/model.zip")
+            decider = make_decide_ai(f"./models/{args.name}/model.zip")
         case _:
             decider = decide
             if args.step:
